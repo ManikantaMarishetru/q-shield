@@ -49,11 +49,14 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function IntelligenceDrawer({ report }: IntelligenceDrawerProps) {
   const [activeTab, setActiveTab] = useState<DrawerTab>("remediation");
   const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
 
-  function handleProSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleProSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submitting) return;
+
     const trimmed = email.trim();
     if (!trimmed) {
       setEmailError("Enter an email address to request access.");
@@ -63,9 +66,44 @@ export function IntelligenceDrawer({ report }: IntelligenceDrawerProps) {
       setEmailError("Invalid email format.");
       return;
     }
+
     setEmailError(null);
-    setSubmittedEmail(trimmed);
-    setEmail("");
+    setSubmitting(true);
+
+    try {
+      const response = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmed }),
+      });
+
+      let payload: { ok?: boolean; email?: string; error?: string } | null =
+        null;
+      try {
+        payload = (await response.json()) as {
+          ok?: boolean;
+          email?: string;
+          error?: string;
+        };
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok || !payload?.ok) {
+        setEmailError(
+          payload?.error ||
+            "Unable to record waitlist request. Please retry shortly."
+        );
+        return;
+      }
+
+      setSubmittedEmail(payload.email ?? trimmed);
+      setEmail("");
+    } catch {
+      setEmailError("Network error submitting request. Please retry shortly.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -305,9 +343,10 @@ export function IntelligenceDrawer({ report }: IntelligenceDrawerProps) {
                       />
                       <button
                         type="submit"
-                        className="h-10 shrink-0 cursor-pointer rounded-sm bg-[#F7931A] px-4 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#050608] transition-colors hover:bg-[#ff9f2e]"
+                        disabled={submitting}
+                        className="h-10 shrink-0 cursor-pointer rounded-sm bg-[#F7931A] px-4 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#050608] transition-colors hover:bg-[#ff9f2e] disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        REQUEST ACCESS
+                        {submitting ? "SAVING..." : "REQUEST ACCESS"}
                       </button>
                     </div>
                     {emailError && (
